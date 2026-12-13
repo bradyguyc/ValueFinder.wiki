@@ -1,7 +1,7 @@
 ### ValueFinder Wiki
 
 - [[Home]]
-- [[Building ValueFinder: Putting an AI Model on the Device|Building-ValueFinder-Putting-an-AI-Model-on-the-Device]]
+- [[Building ValueFinder: Using the On-Device iOS AI Model|Building-ValueFinder-Using-the-On-Device-iOS-Model]]
 
 ### Repository
 

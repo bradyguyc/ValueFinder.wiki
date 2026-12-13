@@ -1,16 +1,16 @@
-# Building ValueFinder: Putting an AI Model on the Device
+# Building ValueFinder: Using the On-Device iOS AI Model
 
 ValueFinder is a `.NET MAUI` iOS app (`com.logicloop18.valuefinder`) for cataloging and pricing collectibles—such as Snowbabies, Department 56 village pieces, and coins or coin albums—straight from photos. You snap items one after another (or pair a box photo with an item photo, or capture up to six pages of a coin folder). Each item queues immediately in the background, gets identified, and is matched against live marketplace listings without needing any cloud AI API or marketplace API keys.
 
 I started building ValueFinder with **Cursor**—standing up the MAUI queue, the Swift/C# bridge to Apple Intelligence, and hidden `WKWebView` marketplace pricing—and later evolved it with **Grok Build** to handle real-world edge cases like multi-page coin folders, printed box numbers, and fact-checked collector notes.
 
-Along the way, the project's most interesting architectural choice wasn't how AI helped write the code—it was **putting the AI model on the phone** instead of shipping photos to a massive hosted cloud API, and discovering what deterministic code and instructions you have to build around a small local model to make it reliable.
+Along the way, the project's most interesting architectural choice wasn't how AI helped write the code—it was **using the on-device iOS model exposed by Apple Intelligence (`SystemLanguageModel.default`)** instead of shipping photos to a massive hosted cloud API, and discovering what deterministic code and instructions you have to build around a small local system model to make it reliable.
 
 ---
 
 ## Architecture: C# Orchestrates the Model and Its Tools
 
-A common mental model for AI apps is handing the model a prompt and letting it decide which tools to call in an open-ended loop. ValueFinder does the opposite. Because the model runs locally on the phone with a tight context and latency budget, **deterministic C# code (`ValuationWorker`) owns the pipeline** and wraps Apple's on-device `FoundationModels` (`SystemLanguageModel.default`) inside pre-processing tools, structured schemas, configurable instructions, and post-processing guardrails.
+A common mental model for AI apps is handing the model a prompt and letting it decide which tools to call in an open-ended loop. ValueFinder does the opposite. Because we are calling the small on-device system model that iOS exposes—with a tight context and latency budget—**deterministic C# code (`ValuationWorker`) owns the pipeline** and wraps Apple's `FoundationModels` (`SystemLanguageModel.default`) inside pre-processing tools, structured schemas, configurable instructions, and post-processing guardrails.
 
 ```mermaid
 flowchart TD
@@ -24,7 +24,7 @@ flowchart TD
     OCR -->|"Extracted text + image paths"| Guide["Instruction & Prompt Builder<br/>CollectionGuide + ItemIntelligence.swift"]
     Worker -->|"Collection hint + layout rules"| Guide
 
-    subgraph OnDevice["2. On-Device Model (Apple Intelligence / FoundationModels)"]
+    subgraph OnDevice["2. Exposed iOS Model (Apple Intelligence / FoundationModels)"]
         Model["SystemLanguageModel.default<br/>• vf_identify_json → ItemIdentityPlan<br/>• vf_recommend_sources_json → SourcePlan<br/>• vf_coin_note_json → CoinNotePlan"]
     end
 
@@ -49,11 +49,13 @@ flowchart TD
 
 ---
 
-## 1. Running the Model on the Device
+## 1. Using the On-Device iOS Model
 
-### How ValueFinder Loads and Calls Apple Intelligence
+### How ValueFinder Calls Apple Intelligence
 
-ValueFinder is written in C# with .NET MAUI, while Apple's `FoundationModels` framework is Swift-only. Rather than introducing a cloud endpoint, [`ValueFinder.csproj`](https://github.com/bradyguyc/ValueFinder/blob/master/ValueFinder.csproj) compiles [`Platforms/iOS/Native/ItemIntelligence.swift`](https://github.com/bradyguyc/ValueFinder/blob/master/Platforms/iOS/Native/ItemIntelligence.swift) directly into a static library (`libItemIntelligence.a`) during the iOS build and links `FoundationModels`:
+ValueFinder does not bundle or ship its own model weights. Instead, it calls the system model exposed by iOS through Apple's `FoundationModels` framework (`SystemLanguageModel.default`).
+
+Because ValueFinder is written in C# with .NET MAUI while `FoundationModels` is Swift-only, [`ValueFinder.csproj`](https://github.com/bradyguyc/ValueFinder/blob/master/ValueFinder.csproj) compiles [`Platforms/iOS/Native/ItemIntelligence.swift`](https://github.com/bradyguyc/ValueFinder/blob/master/Platforms/iOS/Native/ItemIntelligence.swift) into a static library (`libItemIntelligence.a`) during the iOS build and links `FoundationModels`:
 
 ```xml
 <Exec Command="env DEVELOPER_DIR=&quot;$(_VfDeveloperDir)&quot; xcrun --sdk $(_VfSdk) swiftc -target $(_VfTarget) -emit-library -static -module-name ItemIntelligence -O -o &quot;$(_VfLib)&quot; &quot;$(MSBuildProjectDirectory)/Platforms/iOS/Native/ItemIntelligence.swift&quot;" />
@@ -67,11 +69,11 @@ On the C# side, [`Services/ItemIdentifier.cs`](https://github.com/bradyguyc/Valu
 
 Inside Swift, each call checks `SystemLanguageModel.default.isAvailable` (handling `.deviceNotEligible`, `.appleIntelligenceNotEnabled`, and `.modelNotReady`), opens a `LanguageModelSession`, and awaits `session.respond(...)` across a `DispatchSemaphore` bridge back to C#.
 
-### Practical Implications of Local Inference
+### Practical Implications of Relying on the System Model
 
-- **Graceful fallback is mandatory:** Apple Intelligence does not run in the iOS Simulator and may be turned off on a user's phone. Every model call in ValueFinder has an immediate deterministic fallback (`IdentityDraft.FromOcr`, `PriceSources.DefaultsFor`, `CoinAdvice.Fallback`) so photos are still saved, OCR'd, and searchable.
+- **Graceful fallback is mandatory:** Apple Intelligence does not run in the iOS Simulator and may be unavailable or turned off on a user's phone. Every model call in ValueFinder has an immediate deterministic fallback (`IdentityDraft.FromOcr`, `PriceSources.DefaultsFor`, `CoinAdvice.Fallback`) so photos are still saved, OCR'd, and searchable.
 - **Multimodal input needs a hard cap:** `ItemPhotos.imageURLs` attaches the box photo first (when **Box + item** is enabled), followed by item or album pages, capped at 6 images (`Array(urls.prefix(6))` matching `CollectionGuide.MaxAlbumPages = 6`). If multimodal `respond` fails, `identifyOnDevice` automatically falls back to `identifyFromText` using the Vision OCR text alone.
-- **No API keys, no per-call inference bill, and photos stay on the device:** The only network traffic leaves the phone when `WebPageReader` loads public marketplace search pages in an invisible `WKWebView`—never user photos or collection inventory.
+- **Zero model weight bloat, no API keys, and photos stay on the phone:** The app stays lightweight because iOS provides the model, and no user photos or inventory leave the device—the only network traffic happens when `WebPageReader` loads public marketplace search pages in an invisible `WKWebView`.
 - **Background survival matters on mobile:** `ValuationWorker` acquires an iOS background task lease (`BackgroundLease.Acquire()`, backed by `BeginBackgroundTask`) so queued identification and pricing finish if the user switches apps mid-batch.
 
 ---
@@ -80,7 +82,7 @@ Inside Swift, each call checks `SystemLanguageModel.default.isAvailable` (handli
 
 Instead of asking the model to do everything from raw pixels in one shot, ValueFinder surrounds `SystemLanguageModel.default` with deterministic C# and platform tools:
 
-| Responsibility | On-Device Model (`ItemIntelligence.swift`) | Deterministic C# / Native Code |
+| Responsibility | On-Device iOS Model (`ItemIntelligence.swift`) | Deterministic C# / Native Code |
 | :--- | :--- | :--- |
 | **Reading printed text** | Reads stylized, gold, or embossed print directly from attached images | `ApplePhotoReader` (`VNRecognizeTextRequest` Accurate OCR) extracts crisp text before the model runs |
 | **Naming & item numbers** | Produces `title`, `maker`, `year`, `edition`, `searchQuery`, `notes` | `IdentityDraft.PieceTitle` strips generic brand words; `ItemMatch.PrintedNumber` / `PrintedYear` extract box codes (`7905-0`, `56.69706`), ignore store price stickers, and fix `#` misread as `8` |
@@ -108,7 +110,7 @@ ValueFinder splits the job:
 
 ## 3. Configuring the Model with Instructions
 
-ValueFinder changes the model's behavior across collections and capture modes without changing the model—by composing instructions in four layers:
+ValueFinder changes the model's behavior across collections and capture modes without changing the underlying system model—by composing instructions in four layers:
 
 ### 1. Base / Role Instructions
 Every `LanguageModelSession` opens with a plain, single-purpose role in `ItemIntelligence.swift`:
@@ -156,7 +158,7 @@ private struct ItemIdentityPlan {
 
 ---
 
-## 4. What I Learned Using a Small Local Model
+## 4. What I Learned Using a Small Local System Model
 
 Building ValueFinder around `SystemLanguageModel.default` highlighted several practical differences compared to calling a massive hosted cloud model:
 
@@ -169,4 +171,4 @@ Building ValueFinder around `SystemLanguageModel.default` highlighted several pr
 4. **Separate fact-finding from prose generation.**
    Letting a small local model estimate coin values or recall rare key dates from memory invites plausible-sounding mistakes. Computing `CoinFacts` deterministically in C#, asking the model only to write the summary from those facts (`vf_coin_note_json`), and validating the returned text (`CoinAdvice.Compose`) gives you natural language *and* zero hallucinated numbers.
 5. **You don't need a massive cloud model when the application does its share of the work.**
-   When the app pairs an on-device model with typed `@Generable` outputs, domain-specific instructions, OCR, regex/catalog extractors, and live WebView pricing, the local model only has to solve the fuzzy semantic parts—and the whole pipeline stays fast, private, and free to run.
+   When the app pairs the built-in iOS model with typed `@Generable` outputs, domain-specific instructions, OCR, regex/catalog extractors, and live WebView pricing, the local model only has to solve the fuzzy semantic parts—and the whole pipeline stays fast, private, and free to run.

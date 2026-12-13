@@ -2,11 +2,11 @@
 
 Welcome to the **ValueFinder** wiki!
 
-ValueFinder is a `.NET MAUI` iOS app (`com.logicloop18.valuefinder`) for cataloging and pricing collectibles—such as Snowbabies, Department 56 village pieces, and coins or coin albums—directly from photos using on-device Apple Intelligence (`FoundationModels`) and live marketplace reads without API keys.
+ValueFinder is a `.NET MAUI` iOS app (`com.logicloop18.valuefinder`) for cataloging and pricing collectibles—such as Snowbabies, Department 56 village pieces, and coins or coin albums—directly from photos using the on-device iOS model exposed by Apple Intelligence (`FoundationModels`) and live marketplace reads without API keys.
 
 ## Featured Article
 
-- **[Building ValueFinder: Putting an AI Model on the Device](https://github.com/bradyguyc/ValueFinder/wiki/Building-ValueFinder-Putting-an-AI-Model-on-the-Device)** — How ValueFinder runs `SystemLanguageModel.default` locally on the iPhone, wraps it in deterministic C# tools and guardrails, configures behavior through layered instructions, and handles the real-world quirks of a small on-device model.
+- **[Building ValueFinder: Using the On-Device iOS AI Model](https://github.com/bradyguyc/ValueFinder/wiki/Building-ValueFinder-Using-the-On-Device-iOS-Model)** — How ValueFinder calls `SystemLanguageModel.default` exposed by iOS, wraps it in deterministic C# tools and guardrails, configures behavior through layered instructions, and handles the real-world quirks of a small local system model.
 
 ## Key Code Locations
 

@@ -12,16 +12,16 @@ A common mental model for AI apps is handing the model a prompt and letting it d
 
 ```mermaid
 flowchart TD
-    S1["1. Capture & Queue (UI → ValuationWorker)<br/>Save photo(s) (item, box + item, or coin album pages) and enqueue item"]
-    S2["2. Pre-Read Text (Apple Vision OCR)<br/>VNRecognizeTextRequest extracts text from box and page photos"]
-    S3["3. Identify Item (iOS Model: vf_identify_json)<br/>SystemLanguageModel.default gets images + OCR + CollectionGuide rules → ItemIdentityPlan"]
-    S4["4. Refine Identity (C# Guardrails)<br/>IdentityDraft cleans title/brand; ItemMatch extracts printed box number & year"]
+    S1["1. Capture & Queue Photos"]
+    S2["2. Vision OCR<br/>(Extract printed text)"]
+    S3["3. iOS On-Device Model<br/>(Identify from photos + OCR + rules)"]
+    S4["4. C# Identity Guardrails<br/>(Clean title, box number & year)"]
     S5{"5. Coin collection?"}
-    S5a["5a. Coin Facts & Note (C# → iOS Model → C#)<br/>CoinHints reads Whitman folder No. → CoinAdvice.Read builds verified CoinFacts<br/>→ vf_coin_note_json drafts note → CoinAdvice.Compose validates facts"]
-    S6["6. Choose Price Sites (SourcePlanner)<br/>Use saved collection sites, or ask iOS model (vf_recommend_sources_json → SourcePlan) on first run;<br/>PriceSources enforces readable vs. sign-in sites"]
-    S7["7. Fetch Live Listings (Hidden WKWebView)<br/>WebPageReader + price-reader.js search enabled sites by query (and by item number)"]
-    S8["8. Match & Price (ItemMatch + PriceSummary)<br/>Filter to exact matches, drop high outliers (Tukey's fence), compute median & range"]
-    S9["9. Save & Update UI (CollectionStore → UI)<br/>Persist JSON and refresh Collection, Queue, and Item Detail screens"]
+    S5a["5a. Coin Note<br/>(Verify facts → iOS Model note → Validate)"]
+    S6["6. Marketplace Picker<br/>(Saved sites, or iOS Model on first run)"]
+    S7["7. Hidden WebView Lookup<br/>(Read live listing prices)"]
+    S8["8. Exact Match & Price Summary<br/>(Filter listings, drop outliers, median)"]
+    S9["9. Save & Update UI"]
 
     S1 --> S2 --> S3 --> S4 --> S5
     S5 -->|Yes| S5a --> S6

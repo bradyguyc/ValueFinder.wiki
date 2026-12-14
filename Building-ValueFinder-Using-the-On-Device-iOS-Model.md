@@ -2,9 +2,7 @@
 
 ValueFinder is a `.NET MAUI` iOS app (`com.logicloop18.valuefinder`) for cataloging and pricing collectibles—such as Snowbabies, Department 56 village pieces, and coins or coin albums—straight from photos. You snap items one after another (or pair a box photo with an item photo, or capture up to six pages of a coin folder). Each item queues immediately in the background, gets identified, and is matched against live marketplace listings without needing any cloud AI API or marketplace API keys.
 
-As Grok integrated more closely with Cursor, I migrated the development workflow to **Grok Build**, evolving ValueFinder to handle real-world edge cases like multi-page coin folders, printed box numbers, and fact-checked collector notes.
-
-Along the way, the project's most interesting architectural choice wasn't how AI helped write the code—it was **using the on-device iOS model exposed by Apple Intelligence (`SystemLanguageModel.default`)** instead of shipping photos to a massive hosted cloud API, and discovering what deterministic code and instructions you have to build around a small local system model to make it reliable.
+Building bespoke mobile apps has become a pretty easy process with the AI coding ecosystems. While the tools to build apps have been increasing in features and easy of use.  The ability embed AI features into apps as also become increasingly easier.  Apple made the Foundation Models framework available last year.  With this framework its as simple as a couple of AI prompts to integrates the on device model. This app makes use of that framework A. ** instead of shipping photos to a cloud AI providers, the on device LLM can handle a lot of use cases directly on the device.
 
 ---
 

@@ -12,22 +12,28 @@ A common mental model for AI apps is handing the model a prompt and letting it d
 
 ```mermaid
 flowchart TD
-    S1["1. Capture & Queue Photos"]
-    S2["2. Vision OCR<br/>(Extract printed text)"]
-    S3["3. iOS On-Device Model<br/>(Identify from photos + OCR + rules)"]
-    S4["4. C# Identity Guardrails<br/>(Clean title, box number & year)"]
-    S5{"5. Coin collection?"}
-    S5a["5a. Coin Note<br/>(Verify facts → iOS Model note → Validate)"]
-    S6["6. Marketplace Picker<br/>(Saved sites, or iOS Model on first run)"]
-    S7["7. Hidden WebView Lookup<br/>(Read live listing prices)"]
-    S8["8. Exact Match & Price Summary<br/>(Filter listings, drop outliers, median)"]
-    S9["9. Save & Update UI"]
+    S1["1. Capture & Queue Photos"]:::det
+    S2["2. Vision OCR<br/>(Extract printed text)"]:::det
+    S3["3. iOS On-Device Model<br/>(Identify from photos + OCR + rules)"]:::ai
+    S4["4. C# Identity Guardrails<br/>(Clean title, box number & year)"]:::det
+    S5{"5. Coin collection?"}:::det
+    S5a["5a. Coin Note<br/>(Verify facts → iOS Model note → Validate)"]:::hybrid
+    S6["6. Marketplace Picker<br/>(Saved sites, or iOS Model on first run)"]:::hybrid
+    S7["7. Hidden WebView Lookup<br/>(Read live listing prices)"]:::det
+    S8["8. Exact Match & Price Summary<br/>(Filter listings, drop outliers, median)"]:::det
+    S9["9. Save & Update UI"]:::det
 
     S1 --> S2 --> S3 --> S4 --> S5
     S5 -->|Yes| S5a --> S6
     S5 -->|No| S6
     S6 --> S7 --> S8 --> S9
+
+    classDef ai fill:#5b21b6,stroke:#a78bfa,color:#ffffff,stroke-width:2px
+    classDef hybrid fill:#0f766e,stroke:#2dd4bf,color:#ffffff,stroke-width:2px
+    classDef det fill:#334155,stroke:#64748b,color:#f8fafc,stroke-width:1px
 ```
+
+*Color key: **Purple** = On-device iOS AI model · **Teal** = Deterministic C# + on-device iOS AI model · **Slate** = Deterministic C#, Vision OCR, or WebView*
 
 ---
 

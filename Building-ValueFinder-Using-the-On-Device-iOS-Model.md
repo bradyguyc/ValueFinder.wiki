@@ -10,41 +10,25 @@ Along the way, the project's most interesting architectural choice wasn't how AI
 
 ## Architecture: C# Orchestrates the Model and Its Tools
 
-A common mental model for AI apps is handing the model a prompt and letting it decide which tools to call in an open-ended loop. ValueFinder does the opposite. Because we are calling the small on-device system model that iOS exposes—with a tight context and latency budget—**deterministic C# code (`ValuationWorker`) owns the pipeline** and wraps Apple's `FoundationModels` (`SystemLanguageModel.default`) inside pre-processing tools, structured schemas, configurable instructions, and post-processing guardrails.
+A common mental model for AI apps is handing the model a prompt and letting it decide which tools to call in an open-ended loop. ValueFinder does the opposite. Because we are calling the small on-device system model that iOS exposes—with a tight context and latency budget—**deterministic C# code (`ValuationWorker`) owns the pipeline** and runs each item through a clear sequence of pre-processing tools, structured model passes, and post-processing guardrails:
 
 ```mermaid
 flowchart TD
-    UI["ValueFinder UI (.NET MAUI)<br/>CapturePage · CollectionDetail · ItemDetail"] -->|"Enqueue photo(s) + Collection Hint"| Worker["ValuationWorker (C# Background Queue)"]
+    S1["1. Capture & Queue (UI → ValuationWorker)<br/>Save photo(s) (item, box + item, or coin album pages) and enqueue item"]
+    S2["2. Pre-Read Text (Apple Vision OCR)<br/>VNRecognizeTextRequest extracts text from box and page photos"]
+    S3["3. Identify Item (iOS Model: vf_identify_json)<br/>SystemLanguageModel.default gets images + OCR + CollectionGuide rules → ItemIdentityPlan"]
+    S4["4. Refine Identity (C# Guardrails)<br/>IdentityDraft cleans title/brand; ItemMatch extracts printed box number & year"]
+    S5{"5. Coin collection?"}
+    S5a["5a. Coin Facts & Note (C# → iOS Model → C#)<br/>CoinHints reads Whitman folder No. → CoinAdvice.Read builds verified CoinFacts<br/>→ vf_coin_note_json drafts note → CoinAdvice.Compose validates facts"]
+    S6["6. Choose Price Sites (SourcePlanner)<br/>Use saved collection sites, or ask iOS model (vf_recommend_sources_json → SourcePlan) on first run;<br/>PriceSources enforces readable vs. sign-in sites"]
+    S7["7. Fetch Live Listings (Hidden WKWebView)<br/>WebPageReader + price-reader.js search enabled sites by query (and by item number)"]
+    S8["8. Match & Price (ItemMatch + PriceSummary)<br/>Filter to exact matches, drop high outliers (Tukey's fence), compute median & range"]
+    S9["9. Save & Update UI (CollectionStore → UI)<br/>Persist JSON and refresh Collection, Queue, and Item Detail screens"]
 
-    subgraph PreTools["1. Pre-Model Deterministic Tools"]
-        OCR["Apple Vision OCR<br/>(VNRecognizeTextRequest)"]
-    end
-
-    Worker -->|"Read text from box / item / pages"| OCR
-    OCR -->|"Extracted text + image paths"| Guide["Instruction & Prompt Builder<br/>CollectionGuide + ItemIntelligence.swift"]
-    Worker -->|"Collection hint + layout rules"| Guide
-
-    subgraph OnDevice["2. Exposed iOS Model (Apple Intelligence / FoundationModels)"]
-        Model["SystemLanguageModel.default<br/>• vf_identify_json → ItemIdentityPlan<br/>• vf_recommend_sources_json → SourcePlan<br/>• vf_coin_note_json → CoinNotePlan"]
-    end
-
-    Guide -->|"P/Invoke (@_cdecl) + @Generable schema"| Model
-
-    subgraph PostTools["3. Post-Model Guardrails & Pricing Tools"]
-        Refine["Identity & Number Tools<br/>IdentityDraft · ItemMatch · CoinHints"]
-        CoinCheck["Coin Fact-Checker & Note Validator<br/>CoinAdvice (Keys, Silver Era, $ / Year Guard)"]
-        Scraper["Hidden WKWebView Scraper<br/>SourcePlanner + WebPageReader + price-reader.js"]
-        Pricing["Exact Matcher & Stats<br/>ItemMatch + PriceSummary (Tukey's Fence)"]
-    end
-
-    Model -->|"Typed JSON"| Refine
-    Refine -->|"If coin collection"| CoinCheck
-    CoinCheck -->|"Verified CoinFacts → 2nd model pass"| Model
-    CoinCheck -->|"Validated collector note"| Store["CollectionStore (JSON + Images)"]
-    Refine --> Scraper
-    Scraper -->|"Live comps (eBay, Mercari sold, Etsy, etc.)"| Pricing
-    Pricing -->|"Median, Low–High Range, Comps"| Store
-    Store -->|"Updated event"| UI
+    S1 --> S2 --> S3 --> S4 --> S5
+    S5 -->|Yes| S5a --> S6
+    S5 -->|No| S6
+    S6 --> S7 --> S8 --> S9
 ```
 
 ---
